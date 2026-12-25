@@ -67,3 +67,39 @@ test('so đáp án số thập phân', () => {
   for (const v of ['7,5', '7.5', '7,50']) assert.ok(E.isRight(q, v), v);
   assert.ok(E.isRight({ a: '100', pad: true }, '100')); assert.ok(!E.isRight({ a: '10', pad: true }, '1'));
 });
+
+test('bé luôn đúng thì sớm nhất ngày 5 mới "nhớ chắc"', () => {
+  for (const g of [1, 3, 5]) for (let n = 0; n < 30; n++) {
+    const p = E.newProfile('A', '1f430');
+    for (let d = 1; d <= 6; d++) {
+      for (let k = 0; k < E.PER_DAY; k++) { const run = E.startRun(p, g, 'toan', d); for (; run.i < run.steps.length; run.i++) if (run.steps[run.i].k === 'ask') E.answer(p, run, run.steps[run.i], true, d); E.finish(p, d); }
+      const firm = E.report(p, d, 7).firm.length;
+      if (d < 5) assert.equal(firm, 0, `lớp ${g} ngày ${d}`); else if (d === 6) assert.ok(firm > 0, `lớp ${g} phải có câu nhớ chắc`);
+    }
+  }
+});
+
+test('đúng sớm hơn lịch thì giữ bậc, đúng đúng hẹn mới lên bậc', () => {
+  const p = E.newProfile('A', '1f430'), step = { id: 'nhan-6x2' }, at = d => E.answer(p, E.startRun(p, 3, 'toan', d), step, true, d);
+  at(1); at(2); assert.deepEqual([p.items[step.id].box, p.items[step.id].due], [2, 5]);
+  at(3); assert.deepEqual([p.items[step.id].box, p.items[step.id].due], [2, 5]);
+  at(5); assert.equal(p.items[step.id].box, 3);
+});
+
+test('tab kết hợp: phải hỏi lại bằng Tiếng Việt thì không tính đúng ngay', () => {
+  const p = E.newProfile('A', '1f430'), run = E.startRun(p, 3, 'mix', 1), [a, b] = C.ITEMS.filter(i => i.topic === 'nhan');
+  E.answer(p, run, { id: a.id }, true, 1, true); E.answer(p, run, { id: b.id }, true, 1);
+  assert.deepEqual([run.n, run.ok], [2, 1]); assert.equal(p.lost[a.id], undefined);
+});
+
+test('sao lưu, xóa, khôi phục: đủ hồ sơ; dữ liệu lạ bị bỏ', () => {
+  const faces = ['1f430'], p = E.newProfile('A', '1f430'); p.g = 3;
+  for (const d of [1, 2]) { const run = E.startRun(p, 3, 'toan', d); for (; run.i < run.steps.length; run.i++) if (run.steps[run.i].k === 'ask') { E.question(p, run, run.steps[run.i]); E.answer(p, run, run.steps[run.i], run.i % 3 > 0, d); } E.finish(p, d); p.runs.at(-1).coins = 2; }
+  const back = E.cleanProfile(JSON.parse(JSON.stringify(p)), faces); assert.deepEqual(back, p);
+  assert.deepEqual(E.mergeKids([], [back]), [p]);
+  const newer = { ...p, runs: [...p.runs, { ...p.runs[0], t: Date.now() + 1e6 }] };
+  assert.equal(E.mergeKids([newer], [back])[0], newer, 'không ghi đè bản mới bằng bản cũ'); assert.equal(E.mergeKids([back], [newer])[0], newer);
+  for (const bad of [null, {}, { id: 'p1"><img', name: 'x' }, { id: 'p1', name: 5 }]) assert.equal(E.cleanProfile(bad, faces), null);
+  const odd = E.cleanProfile({ id: 'p1', name: 'x', face: '"><b>', g: 9, items: { constructor: {}, 'nhan-6x2': { box: '<b>' } }, runs: [{ t: 1, g: '<b>' }], lost: { __proto__x: 1 } }, faces);
+  assert.deepEqual([odd.face, odd.g, odd.items, odd.runs, odd.lost], ['1f430', 0, {}, [], {}]);
+});

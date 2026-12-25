@@ -1,4 +1,4 @@
-// Người máy chơi thử trên trình duyệt thật (điện thoại và laptop). Chạy: node tests/play.js [thư mục ảnh]
+// Người máy chơi thử trên trình duyệt thật (điện thoại và laptop). Chạy: node tests/play.js [thư mục ảnh] [phone hoặc laptop]; mở hai lệnh song song thì nhanh gấp đôi
 const { chromium, devices } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
 const root = path.join(__dirname, '../app'), out = process.argv[2];
 const mime = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', png: 'image/png', woff2: 'font/woff2', webmanifest: 'application/manifest+json' };
@@ -70,18 +70,39 @@ async function drive(page, shot) {
   }
   assert.equal(await page.evaluate(() => view), 'play', 'chạy tới rương phải mở được câu hỏi');
 }
+// Góc phụ huynh: chặn trẻ, đủ câu hỏi, sao lưu rồi xóa rồi khôi phục được
+async function parents(page, shot) {
+  await page.click('[data-a=who]'); await page.click('#par');
+  await page.fill('#yob', '2020'); await page.click('.go'); assert.equal(await page.evaluate(() => view), 'gate', 'năm sinh của trẻ không vào được');
+  await page.fill('#yob', '1985'); await page.click('.go'); await shot('parent');
+  let items = 0;
+  for (const g of [1, 3, 5]) {
+    await page.click('#pg' + g); await page.$$eval('.par details', l => l.forEach(d => { d.open = true; }));
+    items += await page.$$eval('.par details', l => l.reduce((n, d) => n + +d.querySelector('summary').textContent.match(/\((\d+)\)$/)[1], 0));
+    assert.ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'góc phụ huynh tràn ngang lớp ' + g); await shot('parent-lop' + g);
+  }
+  assert.equal(items, await page.evaluate(() => C.ITEMS.length), 'phải hiện đủ câu hỏi');
+  await page.evaluate(() => st.kids.forEach(k => { k.cur = null; delete k.play; delete k.seenAt; delete k.brk; })); // chuyến dở không nằm trong bản sao lưu
+  await page.click('#copy'); const text = await page.inputValue('#bk'), before = await page.evaluate(() => JSON.stringify(st.kids));
+  for (let n = 3; n; n--) { await page.locator('[data-a=del1]').first().click(); if (n === 3) { await page.click('#nodel'); assert.equal(await page.evaluate(() => st.kids.length), 3); await page.locator('[data-a=del1]').first().click(); } await page.click('#del2'); }
+  await page.reload(); assert.equal(await page.evaluate(() => st.kids.length), 0, 'xóa phải mất hẳn');
+  await page.click('#par'); await page.fill('#yob', '1985'); await page.click('.go');
+  await page.fill('#bk', 'linh tinh'); await page.click('#restore'); assert.equal(await page.evaluate(() => st.kids.length), 0);
+  await page.fill('#bk', text); await page.click('#restore'); await page.reload();
+  assert.equal(await page.evaluate(() => JSON.stringify(st.kids)), before, 'khôi phục phải đủ hồ sơ');
+}
 async function main() {
-  await new Promise(r => srv.listen(8123, r));
+  await new Promise(r => srv.listen(0, r));
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   const phone = { ...devices['iPhone SE'] }; delete phone.defaultBrowserType;
-  for (const [name, opt] of [['phone', phone], ['laptop', { viewport: { width: 1366, height: 768 } }]]) {
+  for (const [name, opt] of [['phone', phone], ['laptop', { viewport: { width: 1366, height: 768 } }]].filter(([n]) => !process.argv[3] || n === process.argv[3])) {
     const ctx = await b.newContext(opt), page = await ctx.newPage(), errs = [];
     for (const k in done) delete done[k];
     page.on('pageerror', e => errs.push(e.message)); page.on('console', m => m.type() === 'error' && errs.push(m.text()));
     await page.addInitScript(() => { Object.defineProperty(self, 'speechSynthesis', { value: { getVoices: () => [{ lang: 'en-GB' }], speak() {}, cancel() {}, addEventListener() {} } }); self.SpeechSynthesisUtterance = class { }; });
     drove = false; const t0 = new Date(2027, 0, 4, 19); await page.clock.install({ time: t0 });
     const shot = async k => { if (!out || done[k]) return; done[k] = 1; await page.clock.runFor(600); await page.screenshot({ path: `${out}/${name}-${k}.png` }); };
-    await page.goto('http://localhost:8123/index.html'); await shot('a-who');
+    await page.goto(`http://localhost:${srv.address().port}/index.html`); await shot('a-who');
     for (const [nick, g] of [['<b>Cá</b>', 1], ['Sóc', 3], ['Ong', 5]]) {
       await page.click('#add'); await page.fill('#nick', nick); await page.click('.go'); await shot('a-grades'); await page.click(`[data-a=grade][data-g="${g}"]`); await shot('home' + g); await page.click('[data-a=who]');
     }
@@ -102,6 +123,7 @@ async function main() {
     await page.click('[data-a=home]'); await page.click('[data-a=report]'); await page.click('#span7'); await shot('report');
     assert.ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
     await page.clock.setSystemTime(new Date(+t0 + 20 * 864e5)); await page.reload(); await wheelRules(page, shot);
+    await parents(page, shot);
     assert.deepEqual(errs, []);
     console.log(name, 'đạt', JSON.stringify(await page.evaluate(() => st.kids.map(k => [k.g, k.runs.length, k.saved]))));
     await ctx.close();

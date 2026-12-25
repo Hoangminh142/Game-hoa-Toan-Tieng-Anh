@@ -67,7 +67,7 @@
     if (!ok) run.tries[id] = (run.tries[id] || 0) + 1;
     const res = { rescued: false, lost: false };
     if (first) {
-      run.n++; if (ok) run.ok++;
+      run.n++; if (ok && !helped) run.ok++;                                       // phải hỏi lại bằng Tiếng Việt thì không phải "đúng ngay"
       const lv = p.lv[item.topic] ||= [1, 0];                                 // [mức, chuỗi đúng(+) hoặc sai(−)]
       if (!helped) lv[1] = ok ? Math.max(1, lv[1] + 1) : Math.min(-1, lv[1] - 1);
       if (lv[1] >= 3 && lv[0] < 3) { lv[0]++; lv[1] = 0; }
@@ -77,7 +77,7 @@
     if (!ok && !helped && p.lost[id] === undefined) { p.lost[id] = today; run.lost++; res.lost = true; }
     if (!it) it = p.items[id] = { box: 1, due: today + 1, last: today, miss: ok ? 0 : 1 };
     else if (!ok && !helped) { it.box = 1; it.miss++; it.due = today + 1; it.last = today; }
-    else if (first && it.last !== today) { it.box = ok ? Math.min(it.box + 1, STEPS.length) : 1; it.due = today + STEPS[it.box - 1]; it.last = today; }
+    else if (first && ok) { if (it.due <= today) { it.box = Math.min(it.box + 1, STEPS.length); it.due = today + STEPS[it.box - 1]; } it.last = today; } // gặp sớm hơn lịch thì chưa lên bậc
     // sai lần đầu thì gặp lại câu đó sau vài câu, dưới dạng khác
     if (!ok && !helped && run.tries[id] === 1) {
       let at = run.i + 1; while (at < run.steps.length && at < run.i + 3 && run.steps[at].k === 'ask') at++;
@@ -113,7 +113,29 @@
     };
   }
 
-  const E = { STEPS, PER_DAY, dayNum, shuffle, newProfile, pool, runsToday, plan, startRun, level, question, isRight, answer, trim, finish, report };
+  // Đọc lại một hồ sơ từ bản sao lưu; sai kiểu thì bỏ, không tin dữ liệu dán vào. Chuyến đang dở không khôi phục.
+  function cleanProfile(k, faces) {
+    if (!k || typeof k !== 'object' || !/^p[a-z0-9]{1,30}$/.test(k.id) || typeof k.name !== 'string' || !k.name.trim()) return null;
+    const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi, has = Object.hasOwn, obj = o => o && typeof o === 'object' ? Object.entries(o) : [];
+    const keep = (o, ok, make) => Object.fromEntries(obj(o).filter(([id, v]) => ok(id, v)).map(([id, v]) => [id, make(v)]));
+    const p = newProfile(k.name.trim().slice(0, 14), faces.includes(k.face) ? k.face : faces[0]);
+    p.id = k.id; p.g = C.GRADES[k.g]?.quiz ? +k.g : 0; p.saved = int(k.saved, 0, 1e6) ? k.saved : 0;
+    p.items = keep(k.items, (id, v) => has(C.byId, id) && v && int(v.box, 1, STEPS.length) && int(v.due, 0, 1e6) && int(v.last, 0, 1e6) && int(v.miss, 0, 1e6), v => ({ box: v.box, due: v.due, last: v.last, miss: v.miss }));
+    p.lost = keep(k.lost, (id, v) => has(C.byId, id) && int(v, 0, 1e6), v => v);
+    p.lv = keep(k.lv, (id, v) => has(C.topicOf, id) && Array.isArray(v) && int(v[0], 1, 3) && int(v[1], -9, 1e6), v => [v[0], v[1]]);
+    p.runs = (Array.isArray(k.runs) ? k.runs : []).filter(r => r && int(r.t, 0, 1e14) && ['day', 'min', 'n', 'ok', 'rescued'].every(x => int(r[x], 0, 1e6)) && C.GRADES[r.g]?.quiz && ['toan', 'anh', 'mix'].includes(r.s))
+      .map(r => ({ t: r.t, day: r.day, g: +r.g, s: r.s, min: r.min, n: r.n, ok: r.ok, rescued: r.rescued, coins: int(r.coins, 0, 1e6) ? r.coins : 0 })).slice(-300);
+    p.seen = (Array.isArray(k.seen) ? k.seen : []).filter(x => typeof x === 'string').slice(-200);
+    return p;
+  }
+  // Gộp bản sao lưu vào máy. Trùng bạn chơi thì giữ bản chơi gần đây hơn, để không ghi đè tiến độ mới bằng bản cũ.
+  function mergeKids(mine, theirs) {
+    const last = k => k.runs.at(-1)?.t || 0, out = [...mine];
+    for (const k of theirs) { const n = out.findIndex(x => x.id === k.id); if (n < 0) out.push(k); else if (last(k) > last(out[n])) out[n] = k; }
+    return out;
+  }
+
+  const E = { cleanProfile, mergeKids, STEPS, PER_DAY, dayNum, shuffle, newProfile, pool, runsToday, plan, startRun, level, question, isRight, answer, trim, finish, report };
   root.Engine = E;
   if (typeof module !== 'undefined') module.exports = E;
 })(typeof self !== 'undefined' ? self : globalThis);

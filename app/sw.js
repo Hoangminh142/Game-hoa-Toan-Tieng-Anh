@@ -1,5 +1,5 @@
 // Lưu sẵn toàn bộ ứng dụng để chơi được khi mất mạng. Đổi VERSION mỗi khi sửa tệp.
-const VERSION = 'dao-nho-5';
+const VERSION = 'dao-nho-6';
 importScripts('content.js');
 const C = self.Content;
 const IMGS = [...new Set([...JSON.stringify(C.ITEMS.map(i => i.make(1))).matchAll(/img\/(\w+)\.svg/g)].map(m => m[1]).concat(['1f98a', '1f430', '1f981', '1f431', '1f43c', '1f438', '1f43b', '1f42f', '1f980', '1f986', '1f422', '1f41f']))].map(c => `img/${c}.svg`);
