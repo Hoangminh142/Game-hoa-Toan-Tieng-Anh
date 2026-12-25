@@ -1,68 +1,69 @@
-const test = require('node:test'), assert = require('node:assert');
+const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
 const C = require('../app/content.js'), E = require('../app/engine.js');
-const fs = require('fs'), path = require('path');
+const dec = s => +s.replace(',', '.');
 
-test('mã mục không trùng, hình đều có', () => {
+test('mỗi câu có đáp án hợp lệ, lựa chọn không trùng, hình đều có', () => {
   assert.equal(new Set(C.ITEMS.map(i => i.id)).size, C.ITEMS.length);
-  for (const i of [...C.ITEMS.filter(i => i.img).map(i => i.img), ...C.FRIENDS, ...C.AVATARS]) assert.ok(fs.existsSync(path.join(__dirname, '../app/img', i + '.svg')), i);
-});
-
-test('đáp án bảng nhân đúng khi cộng lặp lại', () => {
-  for (const i of C.ITEMS.filter(i => i.topic === 'nhan')) {
-    let s = 0; for (let k = 0; k < i.b; k++) s += i.a;
-    assert.equal(i.value, s); assert.ok(i.tip.endsWith('= ' + s));
+  for (const i of C.ITEMS) for (const lv of [1, 2, 3]) for (const mix of [false, true]) for (let n = 0; n < 60; n++) {
+    const q = i.make(lv, mix);
+    assert.ok(q.a !== '' && !/NaN|undefined|null/.test(q.q + q.a + q.hint + (q.vi || '') + (q.say || '')), i.id + ' ' + q.q);
+    if (q.opts) { assert.equal(new Set(q.opts).size, q.opts.length, i.id); assert.equal(q.opts.filter(o => o === q.a).length, 1, i.id + q.q); }
+    if (q.pad) assert.ok(dec(q.a) >= 0 && /^\d+(,\d{1,2})?$/.test(q.a), i.id + ' ' + q.a);
+    if (q.tiles) assert.equal([...q.tiles].sort().join(), [...q.a].sort().join());
+    for (const m of (q.q + (q.faces || []).join('')).matchAll(/img\/(\w+)\.svg/g)) assert.ok(fs.existsSync(path.join(__dirname, '../app/img', m[1] + '.svg')), m[1]);
   }
 });
 
-test('đáp án chu vi đúng khi cộng từng cạnh trên hình', () => {
-  for (const s of C.ITEMS.filter(i => i.skill)) for (let n = 0; n < 500; n++) {
-    const q = s.make(), f = q.fig; let want;
-    if (s.id === 'chuvi-tamgiac') { const [a, b, c] = f.s; assert.ok(a + b > c && a + c > b && b + c > a); want = a + b + c; }
-    else if (s.id === 'chuvi-hvnguoc') { const cv = +q.text.match(/chu vi (\d+)/)[1]; assert.equal(q.value * 4, cv); want = q.value; }
-    else if (s.id === 'chuvi-gapdoi') { const [, r, k] = q.text.match(/rộng (\d+) cm.*gấp (\d+)/).map(Number); want = r + r + r * k + r * k; }
-    else want = f.w + f.w + f.h + f.h;
-    assert.equal(q.value, want);
-    const o = E.options(q.value, q.near); assert.equal(new Set(o).size, 4); assert.ok(o.includes(q.value) && o.every(v => v > 0));
+test('phép tính trong đề khớp đáp án', () => {
+  for (const i of C.ITEMS.filter(i => C.topicOf[i.topic].subj === 'toan')) for (const lv of [1, 2, 3]) for (let n = 0; n < 200; n++) {
+    const q = i.make(lv, false), m = q.q.match(/class="big">([\d,]+) ([+−×:]) ([\d,]+) = \?</);
+    if (!m) continue;
+    const a = dec(m[1]), b = dec(m[3]), want = { '+': a + b, '−': a - b, '×': a * b, ':': a / b }[m[2]];
+    assert.ok(Math.abs(want - dec(q.a)) < 1e-9, q.q + ' ' + q.a);
   }
 });
 
-test('câu trắc nghiệm có đúng 1 đáp án đúng', () => {
-  for (const i of C.ITEMS) for (let n = 0; n < 50; n++) {
-    const q = E.makeQuestion({ id: i.id }, i.word ? 'word' : 'choice');
-    assert.equal(q.opts.filter(o => (o.word || o) === q.answer).length, 1); assert.equal(q.opts.length, 4);
+test('một chuyến đủ 5 mảnh, đủ cho cả 3 lớp và 3 môn', () => {
+  for (const g of [1, 3, 5]) for (const s of ['toan', 'anh', 'mix']) {
+    const p = E.newProfile('A', '1f430'), steps = E.plan(p, g, s, 100);
+    assert.deepEqual(steps.filter(x => x.k === 'piece').map(x => x.piece), [1, 2, 3, 4, 5]);
+    assert.ok(steps.filter(x => x.k === 'ask').every(x => C.byId[x.id]));
   }
 });
 
-test('nhắc lại sau 1, 3, 7, 16, 35 ngày; sai thì về 1 ngày', () => {
-  const p = E.newProfile('A', C.AVATARS[0]), id = 'school-book'; let d = 20000;
-  E.grade(p, id, true, d);
-  for (const gap of [1, 3, 7, 16, 35, 35]) { assert.equal(p.items[id].due - d, gap); d += gap; assert.ok(E.grade(p, id, true, d)); }
-  assert.equal(E.grade(p, id, false, d), false, 'trả lời lại trong ngày không đổi lịch');
-  d += 35; E.grade(p, id, false, d); assert.equal(p.items[id].due - d, 1);
+test('sai thì bạn bị lạc, hôm sau đúng thì cứu được; câu quay lại trong chuyến', () => {
+  const p = E.newProfile('A', '1f430'), run = E.startRun(p, 3, 'toan', 100);
+  run.i = run.steps.findIndex(x => x.k === 'ask'); const step = run.steps[run.i], len = run.steps.length;
+  assert.ok(E.answer(p, run, step, false, 100).lost); assert.equal(run.steps.length, len + 1);
+  assert.equal(E.answer(p, run, step, true, 100).rescued, false, 'cùng ngày chưa cứu');
+  const next = E.startRun(p, 3, 'toan', 101);
+  const ask = next.steps.find(x => x.k === 'ask'); assert.equal(ask.id, step.id, 'bạn lạc được hỏi trước');
+  assert.ok(E.answer(p, next, ask, true, 101).rescued); assert.equal(p.saved, 1);
 });
 
-test('giới hạn phần mới và giảm khi còn nhiều câu ôn', () => {
-  const p = E.newProfile('A', C.AVATARS[0]);
-  assert.equal(E.pickNew(p, 'anh', 20000, 0).length, 5);
-  assert.equal(E.pickNew(p, 'anh', 20000, 6).length, 2);
-  assert.equal(E.pickNew(p, 'anh', 20000, 9).length, 0);
-  for (const id of E.pickNew(p, 'anh', 20000, 0)) E.grade(p, id, true, 20000);
-  assert.equal(E.pickNew(p, 'anh', 20000, 0).length, 0, 'không học thêm từ mới trong cùng ngày');
-  assert.ok(E.pickNew(p, 'anh', 20001, 0).every(id => id.startsWith('body')));
+test('độ khó tăng sau 3 câu đúng, giảm sau 2 câu sai', () => {
+  const p = E.newProfile('A', '1f430'), run = E.startRun(p, 3, 'toan', 100), ids = C.ITEMS.filter(i => i.topic === 'nhan').map(i => i.id);
+  for (const id of ids.slice(0, 3)) E.answer(p, run, { id }, true, 100);
+  assert.equal(E.level(p, 'nhan'), 2);
+  for (const id of ids.slice(3, 5)) E.answer(p, run, { id }, false, 100);
+  assert.equal(E.level(p, 'nhan'), 1);
 });
 
-test('học đều 60 ngày thì gặp hết nội dung, buổi không quá dài', () => {
-  const p = E.newProfile('A', C.AVATARS[0]);
-  for (let d = 20000; d < 20060; d++) for (const s of ['toan', 'anh']) {
-    const st = E.buildSession(p, s, d); assert.ok(st.length <= 26, 'quá dài: ' + st.length);
-    for (const x of st) if (x.k === 'ask') { assert.ok(E.makeQuestion(x, E.modeFor(p, x, true)).answer); E.grade(p, x.id, Math.random() < .85, d); }
+test('chơi 30 ngày: câu không trùng liền nhau, báo cáo có số', () => {
+  for (const g of [1, 3, 5]) {
+    const p = E.newProfile('A', '1f430');
+    for (let d = 100; d < 130; d++) for (const s of ['toan', 'anh']) {
+      const run = E.startRun(p, g, s, d);
+      for (; run.i < run.steps.length; run.i++) { const st = run.steps[run.i]; if (st.k !== 'ask') continue; E.question(p, run, st); E.answer(p, run, st, Math.random() < .85, d); }
+      assert.ok(run.steps.length < 40); E.finish(p, d);
+    }
+    const r = E.report(p, 129, 7); assert.equal(r.runs, 14); assert.ok(r.ok <= r.n && r.n > 0);
+    assert.equal(E.report(p, 129, 0).runs, 1);
   }
-  assert.equal(Object.keys(p.items).length, C.ITEMS.length); assert.ok(E.stats(p).long.n > 0);
 });
 
-test('sao lưu rồi khôi phục giữ nguyên, dữ liệu lạ bị loại', () => {
-  const p = E.newProfile('Bé', C.AVATARS[0]); E.grade(p, 'body-eye', true, 20000);
-  assert.deepEqual(E.cleanProfile(JSON.parse(JSON.stringify(p))), p);
-  assert.equal(E.cleanProfile({ name: 'x', avatar: '"><img>', id: 'p1' }), null);
-  assert.equal(E.cleanProfile(null), null);
+test('so đáp án số thập phân', () => {
+  const q = { a: '7,5', pad: true };
+  for (const v of ['7,5', '7.5', '7,50']) assert.ok(E.isRight(q, v), v);
+  assert.ok(E.isRight({ a: '100', pad: true }, '100')); assert.ok(!E.isRight({ a: '10', pad: true }, '1'));
 });
