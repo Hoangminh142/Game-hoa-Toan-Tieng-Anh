@@ -7,6 +7,7 @@ Chơi thử (cần đăng nhập Claude và được chia sẻ quyền): https:/
 - Điện thoại: cần điều khiển và nút Nhảy. Laptop: phím mũi tên hoặc WASD, phím cách để nhảy.
 - Chơi đủ 10 phút thì game dừng, bé quay **vòng xoay may mắn** và có 10 phút làm việc ngoài màn hình rồi mới chơi tiếp. Vòng xoay cũng mở được từ trang nhà.
 - Mỗi môn tối đa 5 phút một ngày. Câu nhớ đúng được hỏi lại sau 1, 3, 7, 16 rồi 35 ngày; câu sai quay về 1 ngày.
+- **Góc phụ huynh** (trang chọn bạn chơi): sao lưu, khôi phục, xóa tiến độ và xem hết câu hỏi kèm đáp án để kiểm tra.
 - Không có tài khoản, không gửi dữ liệu đi đâu. Tiến độ nằm trên máy của người chơi.
 - Khi đặt trên một trang https thì thêm được ra màn hình điện thoại và chơi được khi mất mạng.
 

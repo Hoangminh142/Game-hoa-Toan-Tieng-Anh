@@ -101,7 +101,7 @@
     ['Yesterday we _ to the zoo.', 'went', 'go', 'goes', 'Hôm qua chúng tớ đã đi sở thú.'], ['I _ a big tiger yesterday.', 'saw', 'see', 'sees', 'Hôm qua tớ thấy một con hổ to.'],
     ['We _ a great time last week.', 'had', 'have', 'has', 'Tuần trước chúng tớ rất vui.'], ['The library is next _ the music room.', 'to', 'on', 'at', 'Thư viện ở cạnh phòng âm nhạc.'],
     ['I’d like to be _ teacher.', 'a', 'an', 'some', 'Tớ muốn làm giáo viên.'], ['There _ many books on the shelf.', 'are', 'is', 'am', 'Có nhiều sách trên giá.'],
-    ['She _ her room yesterday.', 'cleaned', 'clean', 'cleans', 'Hôm qua bạn ấy đã dọn phòng.'], ['How _ is this pen?', 'much', 'many', 'old', 'Cái bút này giá bao nhiêu?'],
+    ['She _ her room yesterday.', 'cleaned', 'clean', 'cleans', 'Hôm qua bạn ấy đã dọn phòng.'], ['How _ is this pen?', 'much', 'many', 'any', 'Cái bút này giá bao nhiêu?'],
   ]);
 
   const GRADES = {

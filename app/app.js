@@ -66,7 +66,7 @@ function who() {
   cur = null; lastRender = who;
   show('who', `<div class="screen">${topbar('camp', 'Trại cả nhà')}${wordmark}<h2 class="title">Ai đang chơi?</h2>${canSave ? '' : '<p>Máy này không cho lưu tiến độ.</p>'}
   <div class="kids">${st.kids.map(k => `<button data-a="kid" data-id="${k.id}">${img(k.face)}<span>${esc(k.name)}</span>${k.cur && k.cur.day === today() ? '<small>đang dở</small>' : ''}</button>`).join('')}<button data-a="add" id="add"><span class="plus">+</span><span>Thêm bạn</span></button></div>
-  <button class="plain" data-a="report" id="rep">Xem báo cáo</button></div>`);
+  <div class="row"><button class="plain" data-a="report" id="rep">Xem báo cáo</button><button class="plain" data-a="gate" id="par">Góc phụ huynh</button></div></div>`);
 }
 function add() {
   lastRender = add;
@@ -272,7 +272,6 @@ function check(ok, value, btn) {
   if (!ok && r.s === 'mix' && Q.vi && !viMode) { viMode = true; typed = ''; beep(false); return ask(); }
   lock = true;
   const res = E.answer(p, r, s, ok, today(), viMode && ok);
-  if (viMode && ok) r.ok = Math.max(0, r.ok);
   E.trim(r); save(); beep(ok);
   app.querySelectorAll('[data-a=opt]').forEach(b => { b.disabled = true; if (b.dataset.v === Q.a) b.classList.add('ok'); });
   if (!ok) btn?.classList.add('no');
@@ -324,7 +323,47 @@ function report() {
   show('report', `<div class="screen wide">${topbar(cur ? 'home' : 'who', 'Quay lại')}<h1>Báo cáo</h1>${body}<p class="note">Kết quả chỉ nằm trên máy này. Phần đúng/sai là của chính con, không so với bạn khác.</p></div>`);
 }
 
+// ---- Góc phụ huynh: sao lưu, xóa, xem hết câu hỏi ----
+let pg = 1, delId = null;
+function gate() {
+  lastRender = gate;
+  show('gate', `<form class="screen" id="f-gate">${topbar('who', 'Quay lại')}<h1>Góc phụ huynh</h1><label for="yob">Nhập năm sinh của ba hoặc mẹ<input id="yob" inputmode="numeric" maxlength="4" autocomplete="off"></label><p class="note">Chỉ để biết là người lớn, không lưu lại.</p><p class="note" id="err" role="alert"></p><button class="go">Vào</button></form>`);
+}
+function sample(i) {
+  const first = i.make(1);
+  if (first.listen) return `<div class="ex">${first.hint}</div>`; // từ vựng: hình, từ và nghĩa là đủ
+  const seen = new Set();
+  return `<p><b>${i.label}</b></p>` + [1, 2, 3].map(lv => i.make(lv)).filter(q => { const k = q.q + (q.opts || []).length; return !seen.has(k) && seen.add(k); }).map(q =>
+    `<div class="ex">${q.q}<p>Đáp án: <b>${esc(q.a)}</b>${q.opts ? `. Lựa chọn sai: ${q.opts.filter(o => o !== q.a).map(esc).join(', ')}` : ''}</p></div>`).join('');
+}
+function parent(msg = '') {
+  cur = null; lastRender = () => parent();
+  show('parent', `<div class="screen wide par">${topbar('who', 'Về trang chơi')}<h1>Góc phụ huynh</h1><p class="note" id="msg" role="status">${msg}</p>
+  <section><h2>Sao lưu tiến độ</h2><p>Tiến độ chỉ nằm trên máy này. Nên sao lưu mỗi tuần. Muốn mang sang máy khác thì chép ở máy này rồi dán vào máy kia.</p>
+  <div class="row"><button data-a="copy" id="copy" ${st.kids.length ? '' : 'disabled'}>Chép bản sao lưu</button><button data-a="restore" id="restore">Khôi phục từ bản đã dán</button></div>
+  <label for="bk">Bản sao lưu<textarea id="bk" spellcheck="false" placeholder="Dán bản sao lưu vào đây để khôi phục"></textarea></label></section>
+  ${st.kids.length ? `<section><h2>Xóa dữ liệu</h2>${st.kids.map(k => delId === k.id ? `<p>Xóa hết tiến độ của ${esc(k.name)}? Không lấy lại được nếu chưa sao lưu.</p><div class="row"><button data-a="del2" id="del2">Xóa hẳn</button><button data-a="nodel" id="nodel">Giữ lại</button></div>` : `<button data-a="del1" data-id="${k.id}">Xóa tiến độ của ${esc(k.name)}</button>`).join('')}</section>` : ''}
+  <section><h2>Câu hỏi để người lớn kiểm tra</h2><p>Mỗi câu có một ví dụ cho từng mức khó. Số trong bài Toán đổi mỗi lần chơi, đáp án do máy tính. Thấy câu sai hoặc bài con chưa học thì ghi lại để sửa.</p>
+  <div class="row">${[1, 3, 5].map(g => `<button data-a="pgrade" data-g="${g}" id="pg${g}" aria-pressed="${g === pg}">Lớp ${g}</button>`).join('')}</div>
+  ${C.TOPICS.filter(t => t.g === pg).map(t => { const it = C.ITEMS.filter(i => i.topic === t.id); return `<details><summary>${SUBJ[t.subj]}: ${t.name} (${it.length})</summary>${it.map(sample).join('')}</details>`; }).join('')}</section></div>`);
+}
+const say = t => { document.getElementById('msg').textContent = t; document.getElementById('msg').scrollIntoView({ block: 'nearest' }); };
+async function copy() {
+  const t = JSON.stringify({ app: 'kool-dad', v: 1, kids: st.kids }), ta = document.getElementById('bk');
+  ta.value = t; ta.select(); let ok = true; try { await navigator.clipboard.writeText(t); } catch { ok = false; }
+  if (view === 'parent') say(ok ? 'Đã chép. Dán vào Ghi chú hoặc gửi cho chính mình để giữ.' : 'Chưa tự chép được. Hãy bấm giữ ô Bản sao lưu rồi chọn Chép.');
+}
+function restore() {
+  let kids = [];
+  try { const x = JSON.parse(document.getElementById('bk').value); if (x.app === 'kool-dad' && Array.isArray(x.kids)) kids = x.kids.map(k => E.cleanProfile(k, FACES)).filter(Boolean); } catch { /* báo bên dưới */ }
+  if (!kids.length) return say('Bản sao lưu không đúng. Hãy chép lại toàn bộ rồi dán lần nữa.');
+  st.kids = E.mergeKids(st.kids, kids); save(); parent(canSave ? 'Đã khôi phục.' : 'Máy này không cho lưu tiến độ.');
+}
+
 const act = {
+  gate, copy, restore, pgrade: b => { pg = +b.dataset.g; parent(); document.getElementById('pg' + pg).scrollIntoView({ block: 'center' }); },
+  del1: b => { delId = b.dataset.id; parent(); document.getElementById('del2').scrollIntoView({ block: 'center' }); }, nodel: () => { delId = null; parent(); },
+  del2: () => { st.kids = st.kids.filter(k => k.id !== delId); delId = null; save(); parent('Đã xóa.'); },
   who, add, camp, report, home, grades, wheel, spin, rested,
   kid: b => { cur = b.dataset.id; rid = cur; home(); },
   face: b => { face = b.dataset.f; app.querySelectorAll('[data-a=face]').forEach(x => x.setAttribute('aria-pressed', x === b)); },
@@ -338,7 +377,13 @@ const act = {
 };
 app.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) act[b.dataset.a](b); });
 app.addEventListener('submit', e => {
-  e.preventDefault(); const name = document.getElementById('nick').value.trim();
+  e.preventDefault();
+  if (e.target.id === 'f-gate') {
+    const age = new Date().getFullYear() - +document.getElementById('yob').value;
+    if (age >= 18 && age <= 100) { delId = null; return parent(); }
+    return void (document.getElementById('err').textContent = 'Nhờ ba hoặc mẹ nhập giúp con nhé.');
+  }
+  const name = document.getElementById('nick').value.trim();
   if (!name) return void (document.getElementById('err').textContent = 'Con nhập biệt danh nhé.');
   const p = E.newProfile(name, face); st.kids.push(p); cur = rid = p.id; save(); grades();
 });
