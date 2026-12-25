@@ -7,12 +7,17 @@ const srv = http.createServer((q, r) => {
   fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': mime[f.split('.').pop()] || 'text/plain' }); r.end(d && f.endsWith('app.js') ? String(d).trim().replace(/^\{|\}$/g, '') : d || ''); });
 }); // bỏ ngoặc ngoài của app.js để bài thử đọc được trạng thái
 const done = {};
+let drove = false;
 async function trip(page, s, wrongRate, shot) {
   await page.click(`#s-${s}`);
   for (let n = 0; n < 200; n++) {
     const now = await page.evaluate(() => ({ view, lock, wide: document.documentElement.scrollWidth > innerWidth, k: run()?.steps[run().i]?.k, q: Q && { a: Q.a, opts: !!Q.opts, tiles: !!Q.tiles, listen: !!Q.listen } }));
     assert.ok(!now.wide, 'tràn ngang ' + s);
     if (now.view === 'end') return shot('end');
+    if (now.view === 'world') {
+      if (!drove) { drove = true; await drive(page, shot); continue; }
+      await shot('world-' + s + '-' + (await page.evaluate(() => run().g))); await page.evaluate(() => world.skip()); continue;
+    }
     if (now.k !== 'ask' || now.lock) { await shot(now.lock ? 'feedback' : now.k); await page.click('#next', { timeout: 3000 }).catch(() => {}); continue; }
     const q = now.q, wrong = Math.random() < wrongRate;
     await shot(`${s}-${q.tiles ? 'tiles' : q.listen ? 'listen' : q.opts ? 'opts' : 'pad'}`);
@@ -21,6 +26,23 @@ async function trip(page, s, wrongRate, shot) {
     else { for (const c of wrong ? '999' : q.a) await page.click(`[data-a=key][data-v="${c}"]`); await page.click('#enter'); }
   }
   throw Error('chuyến không kết thúc');
+}
+// Lái thật bằng bàn phím và cần cảm ứng: bạn thú phải chạy, nhảy và chạm tới rương
+async function drive(page, shot) {
+  const pos = () => page.evaluate(() => ({ z: world.pos.z, y: world.pos.y, x: world.pos.x }));
+  const a = await pos();
+  await page.keyboard.down('ArrowUp'); await page.clock.runFor(500); await page.keyboard.up('ArrowUp');
+  const b = await pos(); assert.ok(b.z < a.z - 1, 'phím mũi tên phải chạy được');
+  await page.keyboard.press('Space'); await page.clock.runFor(200); assert.ok((await pos()).y > .5, 'phím cách phải nhảy'); await shot('world-jump'); await page.clock.runFor(900);
+  const box = await page.locator('#stick').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + box.width, cy); await page.clock.runFor(300); await page.mouse.up();
+  assert.ok((await pos()).x > b.x + .5, 'cần điều khiển phải lái được');
+  for (let i = 0; i < 40 && await page.evaluate(() => view === 'world'); i++) {
+    const p = await pos();
+    await page.keyboard.down('ArrowUp'); if (p.x > .5) await page.keyboard.down('ArrowLeft');
+    await page.keyboard.press('Space'); await page.clock.runFor(400); await page.keyboard.up('ArrowUp'); await page.keyboard.up('ArrowLeft');
+  }
+  assert.equal(await page.evaluate(() => view), 'play', 'chạy tới rương phải mở được câu hỏi');
 }
 async function main() {
   await new Promise(r => srv.listen(8123, r));
@@ -31,7 +53,7 @@ async function main() {
     for (const k in done) delete done[k];
     page.on('pageerror', e => errs.push(e.message)); page.on('console', m => m.type() === 'error' && errs.push(m.text()));
     await page.addInitScript(() => { Object.defineProperty(self, 'speechSynthesis', { value: { getVoices: () => [{ lang: 'en-GB' }], speak() {}, cancel() {}, addEventListener() {} } }); self.SpeechSynthesisUtterance = class { }; });
-    const t0 = new Date(2027, 0, 4, 19); await page.clock.install({ time: t0 });
+    drove = false; const t0 = new Date(2027, 0, 4, 19); await page.clock.install({ time: t0 });
     const shot = async k => { if (!out || done[k]) return; done[k] = 1; await page.clock.runFor(600); await page.screenshot({ path: `${out}/${name}-${k}.png` }); };
     await page.goto('http://localhost:8123/index.html'); await shot('a-who');
     for (const [nick, g] of [['<b>Cá</b>', 1], ['Sóc', 3], ['Ong', 5]]) {
@@ -49,7 +71,7 @@ async function main() {
     // dở chuyến, đổi người, quay lại
     await page.clock.setSystemTime(new Date(+t0 + 9 * 864e5)); await page.reload();
     await page.locator('[data-a=kid]').nth(1).click(); await page.click('#s-toan'); await page.click('#next'); await page.click('[data-a=pause]'); await page.click('[data-a=who]');
-    await page.reload(); await page.locator('[data-a=kid]').nth(1).click(); await page.click('#resume'); assert.equal(await page.evaluate(() => run().i), 1);
+    await page.reload(); await page.locator('[data-a=kid]').nth(1).click(); await page.click('#resume'); assert.equal(await page.evaluate(() => run().i), 1); assert.equal(await page.evaluate(() => view), 'world');
     await page.click('[data-a=pause]'); await page.click('[data-a=camp]'); await shot('camp');
     await page.click('[data-a=home]'); await page.click('[data-a=report]'); await page.click('#span7'); await shot('report');
     assert.ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)));

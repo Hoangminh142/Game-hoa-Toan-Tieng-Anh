@@ -137,3 +137,18 @@ body[data-g="1"] .opts button{font-size:32px;min-height:82px}body[data-g="1"] .a
 @media(max-width:859px){.trail{max-width:160px}.bag .item{width:52px;height:52px}.q{min-height:calc(100vh - 20px);padding:10px 8px 16px}.brand img{width:108px;height:108px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.cloud{left:12%}.c2{left:64%}}
 @media(max-height:700px){.hero{height:158px}.hero.small{height:150px}.screen{gap:8px}.screen>h1{font-size:26px}.screen>p,.screen>h2{padding:4px 14px}.screen>h2{font-size:18px}.subjects button{min-height:100px}.subjects i{font-size:24px}.subjects small{font-size:12px;line-height:1.2}}
+#world{position:fixed;inset:0;display:none;touch-action:none}#world canvas{width:100%;height:100%;display:block}
+body.inworld{overflow:hidden}body.inworld #world{display:block}body.inworld #scene{display:none}
+body.inworld #app{position:fixed;inset:0;pointer-events:none;user-select:none;-webkit-user-select:none}
+body.inworld #app button,.stick{pointer-events:auto}
+.hud{display:flex;gap:8px;align-items:center;padding:max(10px,env(safe-area-inset-top)) 12px 0}.hud .sp{flex:1}
+.hud button{border-radius:99px;font-size:16px}
+.count{display:flex;align-items:center;gap:6px;background:#fffffff0;border-radius:99px;padding:4px 14px;font-size:20px;min-height:44px}.count .item{width:32px;height:32px}
+.hint{align-self:center;margin:10px 12px 0;background:#17284ad9;color:#fff;border-radius:99px;padding:6px 18px;font-weight:700;text-align:center}
+.stick{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;background:#ffffff59;border:4px solid #fff;touch-action:none}
+.stick i{position:absolute;left:35px;top:35px;width:54px;height:54px;border-radius:50%;background:linear-gradient(#fff,#cfe0ff);box-shadow:0 5px 0 #17284a59}
+.stick span{position:absolute;left:0;right:0;top:4px;text-align:center;color:#fff;font-size:15px}
+.jump{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:max(34px,env(safe-area-inset-bottom));width:104px;height:104px;border-radius:50%;background:linear-gradient(var(--a1),var(--a2));color:#fff;font-size:21px;font-weight:800;border:4px solid #fff;text-shadow:0 2px 0 #0006;touch-action:none}
+body[data-g="5"] .jump{color:#3b2300;text-shadow:none}
+.keys{display:none}
+@media(hover:hover) and (pointer:fine){.keys{display:block;position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:#ffffffe6;border-radius:99px;padding:4px 16px;font-size:15px;white-space:nowrap}}

@@ -49,7 +49,7 @@ function mount3d(g) {
     stage3d.show(G.animal);
   } catch { box.innerHTML = `<img class="flat" src="img/${G.face}.svg" alt="">`; canvas3d = stage3d = null; }
 }
-const show = (v, html) => { view = v; document.body.dataset.g = kid()?.g || ''; document.body.dataset.v = v; app.innerHTML = html; scrollTo(0, 0); };
+const show = (v, html) => { hideWorld(); keys.clear(); view = v; document.body.dataset.g = kid()?.g || ''; document.body.dataset.v = v; app.innerHTML = html; scrollTo(0, 0); };
 const wordmark = `<div class="brand"><img src="logo.svg" alt=""><h1 class="logo"><span>Kool</span> <span>Dad</span></h1></div>`;
 function confetti() {
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
@@ -57,6 +57,7 @@ function confetti() {
   box.innerHTML = Array.from({ length: 36 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:hsl(${i * 47 % 360} 90% 58%);animation-delay:${Math.random() * .5}s"></i>`).join('');
   document.body.append(box); setTimeout(() => box.remove(), 2600);
 }
+const soundBtn = () => `<button data-a="sound" aria-pressed="${st.sound}" aria-label="Âm thanh">${st.sound ? '🔊' : '🔇'}</button>`;
 const topbar = (back, label) => `<div class="top"><button data-a="${back}" class="back">‹ ${label}</button><span class="sp"></span><button data-a="sound" aria-pressed="${st.sound}" aria-label="Âm thanh">${st.sound ? '🔊' : '🔇'}</button></div>`;
 
 // ---- Ai đang chơi, lớp, môn ----
@@ -94,10 +95,46 @@ function home() {
   mount3d(p.g);
 }
 
+// ---- Màn chạy nhảy 3D ----
+let world = null, worldRun = null, reached = null, noWorld = false;
+const worldBox = document.getElementById('world');
+function theWorld() {
+  if (world || noWorld) return world;
+  try { world = World.create(worldBox); } catch (e) { noWorld = true; worldBox.textContent = ''; }
+  return world;
+}
+const hideWorld = () => { world?.stop(); document.body.classList.remove('inworld'); };
+const HINT = { chest: 'Chạy tới rương để mở câu hỏi', turtle: 'Chạy tới gặp bạn Rùa', piece: 'Chạy tới nhặt mảnh ghép', home: 'Mang đồ về trại thôi!' };
+// Đưa bạn thú đi tới mốc tiếp theo; tới nơi mới hiện câu hỏi
+function travel(type) {
+  const r = run(), G = C.GRADES[r.g], w = theWorld(); if (!w) return false;
+  if (worldRun !== r) { w.reset(G.animal); worldRun = r; }
+  view = 'world'; document.body.dataset.g = r.g; document.body.dataset.v = 'world'; document.body.classList.add('inworld');
+  app.innerHTML = `<div class="hud"><button data-a="pause" class="back">‹ Nghỉ</button><div class="count">${icon(G.icon, r.pieces)}<b>${r.pieces}/5</b></div><div class="count">⭐<b id="coins">${r.coins || 0}</b></div><span class="sp"></span>${soundBtn()}</div>
+  <p class="hint" role="status">${HINT[type]}</p>
+  <div class="stick" id="stick" aria-label="Cần điều khiển"><i></i><span>▲</span></div><button class="jump" id="jump" aria-label="Nhảy">NHẢY</button>
+  <p class="keys">Laptop: phím mũi tên để chạy, phím cách để nhảy</p>`;
+  w.stop(); if (!w.waiting) w.go(type, r.pieces + 1, () => { reached = r.i; beep(true); if (run() === r) step(); }, () => { r.coins = (r.coins || 0) + 1; const el = document.getElementById('coins'); if (el) el.textContent = r.coins; beep(true); }); else w.start();
+  bindStick(); return true;
+}
+const keys = new Set();
+function steer() { if (!world) return; const k = c => keys.has(c) ? 1 : 0; world.input.x = k('ArrowRight') + k('KeyD') - k('ArrowLeft') - k('KeyA'); world.input.y = k('ArrowUp') + k('KeyW') - k('ArrowDown') - k('KeyS'); }
+function bindStick() {
+  const st_ = document.getElementById('stick'), knob = st_.querySelector('i'); let id = null;
+  const move = e => { if (e.pointerId !== id) return; const b = st_.getBoundingClientRect(), R = b.width / 2; let x = (e.clientX - b.left - R) / R, y = (e.clientY - b.top - R) / R; const n = Math.hypot(x, y); if (n > 1) { x /= n; y /= n; } world.input.x = x; world.input.y = -y; knob.style.transform = `translate(${x * R * .55}px,${y * R * .55}px)`; };
+  const up = e => { if (e.pointerId !== id) return; id = null; world.input.x = world.input.y = 0; knob.style.transform = ''; };
+  st_.addEventListener('pointerdown', e => { id = e.pointerId; st_.setPointerCapture(id); move(e); });
+  st_.addEventListener('pointermove', move); st_.addEventListener('pointerup', up); st_.addEventListener('pointercancel', up);
+  document.getElementById('jump').addEventListener('pointerdown', e => { e.preventDefault(); world.input.jump = true; });
+}
+addEventListener('keydown', e => { if (view !== 'world' || e.ctrlKey || e.metaKey) return; if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) world.input.jump = true; } else if (/^(Arrow|Key[WASD])/.test(e.code)) { e.preventDefault(); keys.add(e.code); steer(); } });
+addEventListener('keyup', e => { if (keys.delete(e.code) && view === 'world') steer(); });
+addEventListener('blur', () => { keys.clear(); steer(); });
+
 // ---- Chuyến phiêu lưu ----
 let Q = null, typed = '', used = [], lock = false, viMode = false, since = 0, timer = 0;
 const run = () => kid()?.cur;
-function tick() { const r = run(); if (!r || view !== 'play') return; const now = Date.now(); r.ms += Math.min(60e3, now - since); since = now; }
+function tick() { const r = run(); if (!r || view !== 'play' && view !== 'world') return; const now = Date.now(); r.ms += Math.min(60e3, now - since); since = now; }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { tick(); save(); } else since = Date.now(); });
 const stageOf = r => r.steps.slice(0, r.i + 1).findLast(x => x.stage)?.stage || 1;
 const trail = r => {
@@ -112,19 +149,23 @@ function frame(inner) {
   const r = run(), G = C.GRADES[r.g];
   return `<div class="play">${topbar('pause', 'Nghỉ')}<div class="split"><aside>${trail(r)}<div class="bag">${icon(G.icon, r.pieces)}<span class="slots" role="img" aria-label="${r.pieces} trên 5 mảnh">${[1, 2, 3, 4, 5].map(n => `<i class="${n <= r.pieces ? 'on' : ''}">★</i>`).join('')}</span><span>${r.pieces}/5 mảnh</span></div></aside><section class="q"><p class="stage">Chặng ${stageOf(r)}: ${STAGE[stageOf(r)]}</p>${inner}</section></div></div>`;
 }
-function begin(s) { const p = kid(); E.startRun(p, p.g, s, today()); save(); since = Date.now(); step(); }
+function begin(s) { const p = kid(); E.startRun(p, p.g, s, today()); save(); reached = null; worldRun = null; since = Date.now(); step(); }
 function step() {
   clearTimeout(timer); const p = kid(), r = run(); lock = false; viMode = false; typed = ''; used = [];
   if (!r) return home();
   lastRender = step;
-  if (r.i >= r.steps.length) return end();
   const s = r.steps[r.i], G = C.GRADES[r.g];
+  if (s?.k !== 'start' && reached !== r.i) {
+    view = 'world';
+    if (travel(!s ? 'home' : { ask: 'chest', teach: 'turtle', piece: 'piece' }[s.k])) return;
+  }
+  if (!s) return end();
   view = 'play';
   if (s.k === 'start') {
     show('play', frame(`<div id="hero" class="hero"></div><h2>${G.name} làm rơi ${G.item.toLowerCase()}, vỡ thành 5 mảnh!</h2><p>Con đi cùng ${G.name} tìm lại nhé.</p><button class="go" data-a="next" id="next">Đi thôi</button>`)); view = 'play'; return mount3d(r.g);
   }
   if (s.k === 'piece') {
-    r.pieces = s.piece; beep(true); confetti();
+    r.pieces = s.piece; beep(true); confetti(); save();
     return show('play', frame(`<div class="got pop">${icon(G.icon, s.piece)}</div><h2>Tìm được mảnh ${s.piece}!</h2><button class="go" data-a="next" id="next">Đi tiếp</button>`));
   }
   if (s.k === 'teach') {
@@ -176,12 +217,12 @@ function check(ok, value, btn) {
   fb.scrollIntoView({ block: 'nearest' });
   if (ok && !word && !res.rescued) { const at = r.i; timer = setTimeout(() => view === 'play' && run() === r && r.i === at && next(), 1400); }
 }
-function next() { const r = run(); if (!r) return home(); clearTimeout(timer); tick(); r.i++; save(); step(); }
+function next() { const r = run(); if (!r) return home(); clearTimeout(timer); tick(); r.i++; reached = null; world?.solved(); save(); step(); }
 function end() {
   const p = kid(), r = run(), G = C.GRADES[r.g]; tick(); E.finish(p, today()); save(); view = 'end'; lastRender = home;
-  const rec = p.runs.at(-1);
+  const rec = p.runs.at(-1); rec.coins = r.coins || 0; worldRun = null; save();
   show('end', `<div class="screen">${topbar('home', 'Về nhà')}<h1>Ghép xong ${G.item.toLowerCase()}!</h1><div class="got pop">${icon(G.icon)}</div><div id="hero" class="hero small"></div>
-  <p>Con đúng ngay ${rec.ok} trên ${rec.n} câu trong ${rec.min} phút.${rec.rescued ? `<br>Con đã cứu ${rec.rescued} bạn nhỏ.` : ''}</p>
+  <p>Con đúng ngay ${rec.ok} trên ${rec.n} câu trong ${rec.min} phút.${rec.rescued ? `<br>Con đã cứu ${rec.rescued} bạn nhỏ.` : ''}${rec.coins ? `<br>Con nhặt được ${rec.coins} ngôi sao.` : ''}</p>
   <p>${G.item} đã được mang về trại cả nhà.</p><button class="go" data-a="camp" id="tocamp">Xem trại</button><button class="plain" data-a="home" id="back">${E.runsToday(p, today()) >= E.PER_DAY ? 'Chúc ' + G.name + ' ngủ ngon' : 'Về nhà'}</button></div>`);
   mount3d(rec.g); stage3d?.play('jump'); beep(true); confetti();
 }
@@ -219,7 +260,7 @@ const act = {
   face: b => { face = b.dataset.f; app.querySelectorAll('[data-a=face]').forEach(x => x.setAttribute('aria-pressed', x === b)); },
   grade: b => { const g = +b.dataset.g, p = kid(); if (p.g && p.g !== g) return sure(g); p.g = g; save(); home(); },
   setgrade: b => { const p = kid(); p.g = +b.dataset.g; p.cur = null; save(); home(); },
-  play: b => begin(b.dataset.s), resume: () => { since = Date.now(); step(); }, pause: () => { tick(); clearTimeout(timer); save(); view = 'home'; home(); },
+  play: b => begin(b.dataset.s), resume: () => { since = Date.now(); reached = null; step(); }, pause: () => { tick(); clearTimeout(timer); save(); view = 'home'; home(); },
   next, say: b => speak(b.dataset.t), sound: b => { st.sound = !st.sound; save(); b.textContent = st.sound ? '🔊' : '🔇'; b.setAttribute('aria-pressed', st.sound); },
   opt: b => check(b.dataset.v === Q.a, b.dataset.v, b), key: b => press(b.dataset.v), tile: b => tile(+b.dataset.n),
   del: () => { if (lock) return; typed = typed.slice(0, -1); used.pop(); draw(); }, enter: () => { if (typed) check(E.isRight(Q, typed), typed); },
