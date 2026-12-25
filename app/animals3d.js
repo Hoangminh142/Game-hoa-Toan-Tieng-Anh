@@ -58,6 +58,30 @@
     g.userData = P; return g;
   }
 
+  // Cảnh vật phía sau bạn thú, mỗi lớp một vùng đất
+  function scene(kind) {
+    const T = THREE, g = new T.Group(), lin = c => new T.Color(c).convertSRGBToLinear();
+    const M = c => new T.MeshStandardMaterial({ color: lin(c), roughness: .8, flatShading: true });
+    const ground = (x, z) => -.38 + .42 * Math.sqrt(Math.max(0, 1 - (x / 2.1) ** 2 - (z / 1.7) ** 2));
+    const add = (geo, c, x, y, z, rz = 0, rx = 0) => { const o = new T.Mesh(geo, M(c)); o.position.set(x, ground(x, z) + y, z); o.rotation.set(rx, 0, rz); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+    const cone = (r, h, n = 9) => new T.ConeGeometry(r, h, n), cyl = (a, b, h, n = 9) => new T.CylinderGeometry(a, b, h, n), ball = r => new T.IcosahedronGeometry(r, 1), box = (a, b, c) => new T.BoxGeometry(a, b, c);
+    if (kind === 'tho') {
+      for (const [x, z] of [[-1.55, -.3], [-1.25, .45], [1.35, .5], [1.65, -.1]]) { add(cone(.13, .36), '#ff8a24', x, .14, z, Math.PI); for (const r of [-.4, 0, .4]) add(cone(.05, .24, 5), '#3fa34d', x + r * .16, .42, z, -r); }
+      for (const [x, z, r] of [[-1.3, -.85, .45], [1.3, -.9, .5], [.75, -1.2, .34]]) { add(ball(r), '#5cbf5a', x, r * .7, z); add(ball(r * .18), '#ff7aa8', x + r * .3, r * 1.35, z + r * .6); }
+      for (let x = -.9; x <= .91; x += .36) add(box(.09, .55, .07), '#c98046', x, .22, -1.35);
+      add(box(2, .08, .05), '#e0a060', 0, .34, -1.3);
+    } else if (kind === 'cao') {
+      for (const [x, z, h] of [[-1.5, -.6, 1.7], [1.55, -.7, 1.35]]) { add(cyl(.08, .13, h), '#9a6a3a', x, h / 2, z, x > 0 ? -.12 : .12); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2, leaf = add(cone(.16, .8, 4), '#2f9e5b', x * 1.04 + Math.cos(a) * .32, h - .02, z + Math.sin(a) * .32); leaf.rotation.set(Math.sin(a) * 1.9, 0, -Math.cos(a) * 1.9); leaf.scale.z = .3; } add(ball(.11), '#7a4a24', x * 1.04, h - .12, z + .12); }
+      add(box(.55, .3, .36), '#a5622e', 1.25, .14, .35); add(cyl(.18, .18, .55, 10), '#c98046', 1.25, .3, .35, Math.PI / 2); add(box(.1, .14, .04), '#ffd23f', 1.25, .24, .55);
+      for (const [x, z, r] of [[-1.35, .4, .2], [-1.1, .65, .11]]) add(ball(r), '#8fa3ad', x, r * .6, z);
+    } else {
+      for (const [x, z, h] of [[-1.45, -.7, 1.25], [1.45, -.75, 1.55]]) { add(cyl(.3, .36, h, 8), '#a9b4c6', x, h / 2, z); add(cone(.44, .5, 8), '#5b4bb7', x, h + .24, z); add(box(.14, .2, .05), '#ffd766', x, h * .6, z + .34); add(cyl(.015, .015, .4), '#6b3f1d', x, h + .66, z); add(box(.28, .16, .02), '#ff5a5f', x + .14, h + .78, z); }
+      for (let x = -.9; x <= .91; x += .36) add(box(.22, .3, .2), '#8e9ab0', x, .12, -1.3);
+      for (const [x, z] of [[-1.5, .35], [1.35, .5]]) { add(ball(.2), '#7d8aa3', x, .1, z); add(cone(.09, .3, 5), '#7fe0ff', x + .14, .24, z, -.3); }
+    }
+    return g;
+  }
+
   // Sân khấu: một hòn đảo nhỏ, xoay bằng cách kéo, đổi nhân vật, vẫy tay, nhảy
   function stage(canvas) {
     const T = THREE, R = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -67,6 +91,8 @@
     const sun = new T.DirectionalLight(lin(0xfff1d6), .85); sun.position.set(-3.5, 7, 5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.radius = 5; Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 4, bottom: -2 }); S.add(sun);
     const isle = new T.Mesh(new T.SphereGeometry(1, 48, 24), new T.MeshStandardMaterial({ color: lin(0xf2cf8c), roughness: .95 })); isle.scale.set(2.1, .42, 1.7); isle.position.y = -.38; isle.receiveShadow = true; S.add(isle);
     const spin = new T.Group(); S.add(spin);
+    let set = null; const drop = o => o.traverse(m => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } });
+    const SAND = { tho: 0x9ad66b, cao: 0xf2cf8c, sutu: 0xb7a7d9 };
     let cur = null, yaw = -.35, act = null, t0 = 0, drag = null, on = true, raf = 0;
     const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
     const draw = now => {
@@ -95,7 +121,7 @@
     for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, () => { drag = null; });
     const play = k => { act = { k, d: k === 'wave' ? 1.7 : 1.1 }; t0 = performance.now() / 1000; ask(); };
     size();
-    return { show(kind) { if (cur) { spin.remove(cur); cur.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); } cur = build(kind); spin.add(cur); yaw = -.35; play('wave'); }, play, turn(d) { yaw += d; ask(); } };
+    return { show(kind) { if (set) { S.remove(set); drop(set); } set = scene(kind); S.add(set); isle.material.color.copy(lin(SAND[kind] || 0xf2cf8c)); if (cur) { spin.remove(cur); cur.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); } cur = build(kind); spin.add(cur); yaw = -.35; play('wave'); }, play, turn(d) { yaw += d; ask(); } };
   }
   self.Animals3D = { build, stage };
 })();

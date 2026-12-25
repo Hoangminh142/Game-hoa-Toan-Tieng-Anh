@@ -49,25 +49,32 @@ function mount3d(g) {
     stage3d.show(G.animal);
   } catch { box.innerHTML = `<img class="flat" src="img/${G.face}.svg" alt="">`; canvas3d = stage3d = null; }
 }
-const show = (v, html) => { view = v; app.innerHTML = html; scrollTo(0, 0); };
+const show = (v, html) => { view = v; document.body.dataset.g = kid()?.g || ''; document.body.dataset.v = v; app.innerHTML = html; scrollTo(0, 0); };
+const wordmark = `<div class="brand"><img src="logo.svg" alt=""><h1 class="logo"><span>Kool</span> <span>Dad</span></h1></div>`;
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  const box = document.createElement('div'); box.className = 'confetti';
+  box.innerHTML = Array.from({ length: 36 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:hsl(${i * 47 % 360} 90% 58%);animation-delay:${Math.random() * .5}s"></i>`).join('');
+  document.body.append(box); setTimeout(() => box.remove(), 2600);
+}
 const topbar = (back, label) => `<div class="top"><button data-a="${back}" class="back">‹ ${label}</button><span class="sp"></span><button data-a="sound" aria-pressed="${st.sound}" aria-label="Âm thanh">${st.sound ? '🔊' : '🔇'}</button></div>`;
 
 // ---- Ai đang chơi, lớp, môn ----
 let lastRender = () => who();
 function who() {
   cur = null; lastRender = who;
-  show('who', `<div class="screen">${topbar('camp', 'Trại cả nhà')}<h1>Ai đang chơi?</h1>${canSave ? '' : '<p>Máy này không cho lưu tiến độ.</p>'}
+  show('who', `<div class="screen">${topbar('camp', 'Trại cả nhà')}${wordmark}<h2 class="title">Ai đang chơi?</h2>${canSave ? '' : '<p>Máy này không cho lưu tiến độ.</p>'}
   <div class="kids">${st.kids.map(k => `<button data-a="kid" data-id="${k.id}">${img(k.face)}<span>${esc(k.name)}</span>${k.cur && k.cur.day === today() ? '<small>đang dở</small>' : ''}</button>`).join('')}<button data-a="add" id="add"><span class="plus">+</span><span>Thêm bạn</span></button></div>
   <button class="plain" data-a="report" id="rep">Xem báo cáo</button></div>`);
 }
 function add() {
   lastRender = add;
-  show('add', `<form class="screen" id="f-add">${topbar('who', 'Quay lại')}<h1>Con tên là gì ở Đảo Nhớ?</h1><label for="nick">Biệt danh<input id="nick" maxlength="14" autocomplete="off"></label><p class="note">Chỉ đặt biệt danh, không ghi tên thật.</p>
+  show('add', `<form class="screen" id="f-add">${topbar('who', 'Quay lại')}<h1>Con tên là gì?</h1><label for="nick">Biệt danh<input id="nick" maxlength="14" autocomplete="off"></label><p class="note">Chỉ đặt biệt danh, không ghi tên thật.</p>
   <div class="faces">${FACES.map((f, i) => `<button type="button" data-a="face" data-f="${f}" aria-pressed="${f === face}" aria-label="Hình ${i + 1}">${img(f)}</button>`).join('')}</div><p class="note" id="err" role="alert"></p><button class="go">Lên đường</button></form>`);
 }
 function grades() {
   lastRender = grades; const p = kid();
-  show('grades', `<div class="screen">${topbar('who', 'Đổi người')}<h1>Con học lớp mấy?</h1><div class="grades">${[1, 2, 3, 4, 5].map(g => { const G = C.GRADES[g]; return `<button data-a="grade" data-g="${g}" style="background:${G.color}" ${G.soon ? 'disabled' : ''} aria-pressed="${p.g === g}"><b>Lớp ${g}</b><span>${G.soon ? 'Sắp có' : G.name}</span></button>`; }).join('')}</div></div>`);
+  show('grades', `<div class="screen">${topbar('who', 'Đổi người')}<h1>Con học lớp mấy?</h1><div class="grades">${[1, 2, 3, 4, 5].map(g => { const G = C.GRADES[g]; return `<button data-a="grade" data-g="${g}" class="card g${g}" ${G.soon ? 'disabled' : ''} aria-pressed="${p.g === g}">${G.soon ? '<i class="lock">🔒</i>' : img(G.face)}<span><b>Lớp ${g}</b><small>${G.soon ? 'Sắp có' : `${G.name} · ${G.land}`}</small></span>${G.soon ? '' : '<em>▶</em>'}</button>`; }).join('')}</div></div>`);
 }
 function sure(g) {
   show('sure', `<div class="screen"><h1>Con chắc học lớp ${g} chứ?</h1><p>Lần trước con chọn lớp ${kid().g}.</p><button class="go" data-a="setgrade" data-g="${g}" id="yes">Đúng, vào lớp ${g}</button><button class="plain" data-a="grades">Chọn lại</button></div>`);
@@ -82,7 +89,7 @@ function home() {
   <div id="hero" class="hero ${sleep ? 'asleep' : ''}"></div>
   <p>${sleep ? 'Hôm nay đi đủ 2 chuyến rồi. Con nghỉ mắt, mai mình đi tiếp nhé. 💤' : `${G.name} đi tìm ${G.item.toLowerCase()} ở ${G.land.toLowerCase()}.`}${lost && !sleep ? `<br><b>Có ${lost} bạn nhỏ bị lạc đang chờ con cứu.</b>` : ''}</p>
   ${p.cur ? `<button class="go" data-a="resume" id="resume">Đi tiếp chuyến đang dở</button>` : ''}
-  ${sleep || p.cur ? '' : `<h2>Hôm nay chơi gì?</h2><div class="subjects">${[['toan', p.g === 1 ? '2 + 3' : p.g === 3 ? '6 × 7' : '4,5 + 2'], ['anh', p.g === 1 ? 'cat, red' : p.g === 3 ? 'book, eye' : 'I get up'], ['mix', 'Toán bằng Tiếng Anh']].map(([s, ex]) => `<button data-a="play" data-s="${s}" id="s-${s}"><b>${SUBJ[s]}</b><small>${ex}</small></button>`).join('')}</div>`}
+  ${sleep || p.cur ? '' : `<h2>Hôm nay chơi gì?</h2><div class="subjects">${[['toan', p.g === 1 ? '2 + 3' : p.g === 3 ? '6 × 7' : '4,5 + 2'], ['anh', p.g === 1 ? 'cat, red' : p.g === 3 ? 'book, eye' : 'I get up'], ['mix', 'Toán bằng Tiếng Anh']].map(([s, ex]) => `<button data-a="play" data-s="${s}" id="s-${s}"><i aria-hidden="true">${{ toan: '1+2', anh: 'Abc', mix: '★' }[s]}</i><b>${SUBJ[s]}</b><small>${ex}</small></button>`).join('')}</div>`}
   <div class="row"><button class="plain" data-a="grades">Đổi lớp (lớp ${p.g})</button><button class="plain" data-a="report">Báo cáo</button><button class="plain" data-a="camp">Trại cả nhà</button></div></div>`);
   mount3d(p.g);
 }
@@ -103,7 +110,7 @@ const trail = r => {
 const STAGE = ['', 'Nhận nhiệm vụ', 'Qua cầu', 'Gặp Rùa', 'Vào hang', 'Về nhà'];
 function frame(inner) {
   const r = run(), G = C.GRADES[r.g];
-  return `<div class="play">${topbar('pause', 'Nghỉ')}<div class="split"><aside>${trail(r)}<div class="bag">${icon(G.icon, r.pieces)}<span>${r.pieces}/5 mảnh</span></div></aside><section class="q"><p class="stage">Chặng ${stageOf(r)}: ${STAGE[stageOf(r)]}</p>${inner}</section></div></div>`;
+  return `<div class="play">${topbar('pause', 'Nghỉ')}<div class="split"><aside>${trail(r)}<div class="bag">${icon(G.icon, r.pieces)}<span class="slots" role="img" aria-label="${r.pieces} trên 5 mảnh">${[1, 2, 3, 4, 5].map(n => `<i class="${n <= r.pieces ? 'on' : ''}">★</i>`).join('')}</span><span>${r.pieces}/5 mảnh</span></div></aside><section class="q"><p class="stage">Chặng ${stageOf(r)}: ${STAGE[stageOf(r)]}</p>${inner}</section></div></div>`;
 }
 function begin(s) { const p = kid(); E.startRun(p, p.g, s, today()); save(); since = Date.now(); step(); }
 function step() {
@@ -117,7 +124,7 @@ function step() {
     show('play', frame(`<div id="hero" class="hero"></div><h2>${G.name} làm rơi ${G.item.toLowerCase()}, vỡ thành 5 mảnh!</h2><p>Con đi cùng ${G.name} tìm lại nhé.</p><button class="go" data-a="next" id="next">Đi thôi</button>`)); view = 'play'; return mount3d(r.g);
   }
   if (s.k === 'piece') {
-    r.pieces = s.piece; beep(true);
+    r.pieces = s.piece; beep(true); confetti();
     return show('play', frame(`<div class="got pop">${icon(G.icon, s.piece)}</div><h2>Tìm được mảnh ${s.piece}!</h2><button class="go" data-a="next" id="next">Đi tiếp</button>`));
   }
   if (s.k === 'teach') {
@@ -176,14 +183,14 @@ function end() {
   show('end', `<div class="screen">${topbar('home', 'Về nhà')}<h1>Ghép xong ${G.item.toLowerCase()}!</h1><div class="got pop">${icon(G.icon)}</div><div id="hero" class="hero small"></div>
   <p>Con đúng ngay ${rec.ok} trên ${rec.n} câu trong ${rec.min} phút.${rec.rescued ? `<br>Con đã cứu ${rec.rescued} bạn nhỏ.` : ''}</p>
   <p>${G.item} đã được mang về trại cả nhà.</p><button class="go" data-a="camp" id="tocamp">Xem trại</button><button class="plain" data-a="home" id="back">${E.runsToday(p, today()) >= E.PER_DAY ? 'Chúc ' + G.name + ' ngủ ngon' : 'Về nhà'}</button></div>`);
-  mount3d(rec.g); stage3d?.play('jump'); beep(true);
+  mount3d(rec.g); stage3d?.play('jump'); beep(true); confetti();
 }
 
 // ---- Trại chung ----
 function camp() {
   const got = st.kids.flatMap(k => k.runs.map(r => r.g));
   show('camp', `<div class="screen">${topbar(cur ? 'home' : 'who', 'Quay lại')}<h1>Trại cả nhà</h1><p>${got.length ? `Cả nhà đã mang về ${got.length} món đồ.` : 'Trại còn trống. Đi chuyến đầu tiên để mang đồ về nhé.'}</p>
-  <div class="camp"><span class="tent">⛺</span><span class="fire">🔥</span>${got.slice(-40).map(g => icon(C.GRADES[g].icon)).join('')}${st.kids.map(k => img(k.face)).join('')}</div></div>`);
+  <div class="camp"><span class="tent">⛺</span><span class="fire">🔥</span><span class="tent">🌳</span>${got.slice(-40).map(g => icon(C.GRADES[g].icon)).join('')}${st.kids.map(k => img(k.face)).join('')}</div></div>`);
 }
 
 // ---- Báo cáo (chỉ biệt danh) ----
