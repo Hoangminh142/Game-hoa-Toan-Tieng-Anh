@@ -14,6 +14,7 @@ async function trip(page, s, wrongRate, shot) {
     const now = await page.evaluate(() => ({ view, lock, wide: document.documentElement.scrollWidth > innerWidth, k: run()?.steps[run().i]?.k, q: Q && { a: Q.a, opts: !!Q.opts, tiles: !!Q.tiles, listen: !!Q.listen } }));
     assert.ok(!now.wide, 'tràn ngang ' + s);
     if (now.view === 'end') return shot('end');
+    if (now.view === 'wheel') { await takeBreak(page, shot); continue; }
     if (now.view === 'world') {
       if (!drove) { drove = true; await drive(page, shot); continue; }
       await shot('world-' + s + '-' + (await page.evaluate(() => run().g))); await page.evaluate(() => world.skip()); continue;
@@ -26,6 +27,29 @@ async function trip(page, s, wrongRate, shot) {
     else { for (const c of wrong ? '999' : q.a) await page.click(`[data-a=key][data-v="${c}"]`); await page.click('#enter'); }
   }
   throw Error('chuyến không kết thúc');
+}
+async function takeBreak(page, shot) {
+  if (await page.$('#spin')) { await shot('wheel-due'); await page.click('#spin'); await page.clock.runFor(4200); }
+  await shot('wheel-wait'); await page.clock.fastForward('10:01'); await page.clock.runFor(1000); await shot('wheel-done'); await page.click('#rested');
+  if (await page.$('#resume')) await page.click('#resume');
+}
+// Đủ 10 phút thì dừng chơi, quay một lần, chờ đủ 10 phút mới chơi tiếp; tải lại trang không né được
+async function wheelRules(page, shot) {
+  await page.locator('[data-a=kid]').nth(2).click();
+  await page.click('#lucky'); await shot('wheel-free'); await page.keyboard.press('Space'); await page.clock.runFor(4200);
+  assert.ok(await page.$('#won .fb'), 'quay tự do phải ra việc'); assert.ok(!(await page.evaluate(() => kid().brk)), 'quay tự do không khóa game');
+  await page.click('[data-a=home]'); await page.click('#s-anh'); await page.click('#next');
+  await page.evaluate(() => { kid().play = 10 * 60e3 - 4000; kid().seenAt = Date.now(); }); // không chờ 10 phút thật
+  await page.clock.runFor(2000); assert.equal(await page.evaluate(() => view), 'world', 'chưa đủ 10 phút thì còn chơi');
+  await page.clock.runFor(3000); assert.equal(await page.evaluate(() => view), 'wheel', 'đủ 10 phút phải ra vòng xoay');
+  assert.ok(!(await page.$('#s-toan')));
+  await page.click('#spin'); await page.clock.runFor(4200);
+  const task = await page.evaluate(() => kid().brk.task);
+  await page.reload(); await page.locator('[data-a=kid]').nth(2).click();
+  assert.equal(await page.evaluate(() => view), 'wheel'); assert.equal(await page.evaluate(() => kid().brk.task), task); assert.ok(!(await page.$('#spin'))); assert.ok(!(await page.$('#rested')));
+  assert.ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'vòng xoay tràn ngang');
+  await takeBreak(page, shot); assert.equal(await page.evaluate(() => kid().brk), null); assert.equal(await page.evaluate(() => view), 'world', 'nghỉ xong đi tiếp chuyến dở');
+  await page.click('[data-a=pause]');
 }
 // Lái thật bằng bàn phím và cần cảm ứng: bạn thú phải chạy, nhảy và chạm tới rương
 async function drive(page, shot) {
@@ -75,6 +99,7 @@ async function main() {
     await page.click('[data-a=pause]'); await page.click('[data-a=camp]'); await shot('camp');
     await page.click('[data-a=home]'); await page.click('[data-a=report]'); await page.click('#span7'); await shot('report');
     assert.ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)));
+    await page.clock.setSystemTime(new Date(+t0 + 20 * 864e5)); await page.reload(); await wheelRules(page, shot);
     assert.deepEqual(errs, []);
     console.log(name, 'đạt', JSON.stringify(await page.evaluate(() => st.kids.map(k => [k.g, k.runs.length, k.saved]))));
     await ctx.close();

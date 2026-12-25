@@ -82,6 +82,8 @@ function sure(g) {
 }
 function home() {
   const p = kid(); if (!p) return who(); if (!p.g) return grades();
+  clearInterval(clockT);
+  if (p.brk || (p.play || 0) >= LIMIT && Date.now() - (p.seenAt || 0) < REST) return wheel();
   lastRender = home;
   if (p.cur && p.cur.day !== today()) p.cur = null;
   const G = C.GRADES[p.g], done = E.runsToday(p, today()), lost = Object.keys(p.lost).filter(id => C.byId[id] && C.topicOf[C.byId[id].topic].g === p.g).length;
@@ -91,6 +93,7 @@ function home() {
   <p>${sleep ? 'Hôm nay đi đủ 2 chuyến rồi. Con nghỉ mắt, mai mình đi tiếp nhé. 💤' : `${G.name} đi tìm ${G.item.toLowerCase()} ở ${G.land.toLowerCase()}.`}${lost && !sleep ? `<br><b>Có ${lost} bạn nhỏ bị lạc đang chờ con cứu.</b>` : ''}</p>
   ${p.cur ? `<button class="go" data-a="resume" id="resume">Đi tiếp chuyến đang dở</button>` : ''}
   ${sleep || p.cur ? '' : `<h2>Hôm nay chơi gì?</h2><div class="subjects">${[['toan', p.g === 1 ? '2 + 3' : p.g === 3 ? '6 × 7' : '4,5 + 2'], ['anh', p.g === 1 ? 'cat, red' : p.g === 3 ? 'book, eye' : 'I get up'], ['mix', 'Toán bằng Tiếng Anh']].map(([s, ex]) => `<button data-a="play" data-s="${s}" id="s-${s}"><i aria-hidden="true">${{ toan: '1+2', anh: 'Abc', mix: '★' }[s]}</i><b>${SUBJ[s]}</b><small>${ex}</small></button>`).join('')}</div>`}
+  <button class="plain lucky" data-a="wheel" id="lucky">🎡 Vòng xoay may mắn</button>
   <div class="row"><button class="plain" data-a="grades">Đổi lớp (lớp ${p.g})</button><button class="plain" data-a="report">Báo cáo</button><button class="plain" data-a="camp">Trại cả nhà</button></div></div>`);
   mount3d(p.g);
 }
@@ -131,6 +134,72 @@ addEventListener('keydown', e => { if (view !== 'world' || e.ctrlKey || e.metaKe
 addEventListener('keyup', e => { if (keys.delete(e.code) && view === 'world') steer(); });
 addEventListener('blur', () => { keys.clear(); steer(); });
 
+// ---- Vòng xoay may mắn: chơi 10 phút thì ra ngoài hoạt động 10 phút ----
+const LIMIT = 10 * 60e3, REST = 10 * 60e3;
+const WHEEL = ['Tưới cây', 'Dọn góc|học tập', 'Gấp|quần áo', 'Rửa bát|cùng bố mẹ', 'Đọc sách|15 phút', 'Giúp bố|một việc', 'Giúp mẹ|một việc', 'Nhặt rác|quanh nhà', 'Viết lời|cảm ơn', 'Xếp giày dép|gọn gàng', 'Gọi điện hỏi|thăm ông bà', 'Tập thể dục|10 phút'];
+const PAINT = [['#ff7a45', '#17284a'], ['#ffd23f', '#17284a'], ['#2668b8', '#fff'], ['#7ed957', '#17284a']];
+let turn = 0, spinning = false, clockT = 0;
+const due = p => !!p && (!!p.brk || (p.play || 0) >= LIMIT);
+const named = i => WHEEL[i].replace('|', ' ');
+function wheelSvg() {
+  const at = (deg, r) => [200 + r * Math.sin(deg * Math.PI / 180), 200 - r * Math.cos(deg * Math.PI / 180)].map(n => n.toFixed(1)).join(' ');
+  return `<svg viewBox="0 0 400 400" aria-hidden="true"><circle cx="200" cy="200" r="198" fill="#17284a"/>${WHEEL.map((t, i) => {
+    const [bg, ink] = PAINT[i % 4], mid = i * 30 + 15, l = t.split('|');
+    return `<path d="M200 200L${at(i * 30, 184)}A184 184 0 0 1 ${at(i * 30 + 30, 184)}Z" fill="${bg}" stroke="#fff" stroke-width="2"/><g transform="rotate(${mid - 90} 200 200)" fill="${ink}" font-size="16" font-weight="800" text-anchor="middle">${l.map((w, k) => `<text x="313" y="${206 + (k - (l.length - 1) / 2) * 18}">${w}</text>`).join('')}</g>`;
+  }).join('')}${WHEEL.map((_, i) => `<circle cx="${at(i * 30, 191).split(' ')[0]}" cy="${at(i * 30, 191).split(' ')[1]}" r="4" fill="#ffd23f"/>`).join('')}</svg>`;
+}
+const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+function wheel() {
+  const p = kid(); if (!p) return who();
+  clearTimeout(timer); clearInterval(clockT); spinning = false; lastRender = wheel;
+  const must = due(p), task = p.brk?.task;
+  if (task !== undefined) turn = -(task * 30 + 15);
+  show('wheel', `<div class="screen">${topbar(must ? 'who' : 'home', must ? 'Đổi người' : 'Về nhà')}<h1>Vòng xoay may mắn</h1>
+  <p>${!must ? 'Quay để chọn một việc vui ngoài màn hình.' : p.brk ? `${esc(p.name)} ơi, đi làm việc này nhé!` : `${esc(p.name)} chơi đủ 10 phút rồi. Giờ ra ngoài 10 phút nhé!`}</p>
+  <div class="wheel"><div class="disc" id="disc" style="transform:rotate(${turn}deg)">${wheelSvg()}</div><i class="pin" aria-hidden="true"></i><button class="hub" id="hub" data-a="spin" aria-label="Quay" ${p.brk ? 'disabled' : ''}><img src="logo.svg" alt=""></button></div>
+  <div id="won" role="status"></div>${p.brk ? '' : '<button class="go" data-a="spin" id="spin">Quay nào!</button>'}</div>`);
+  if (p.brk) countdown();
+}
+function countdown() {
+  const p = kid(), box = document.getElementById('won');
+  const paint = () => {
+    if (view !== 'wheel' || kid() !== p || !p.brk) return clearInterval(clockT);
+    const left = p.brk.until - Date.now();
+    if (left > 0) { const c = document.getElementById('left'); if (c) c.textContent = mmss(left); return; }
+    clearInterval(clockT); beep(true); confetti();
+    box.innerHTML = `<div class="fb good"><h2>${named(p.brk.task)}: hết 10 phút!</h2><p>Con kể cho ba mẹ nghe mình đã làm gì nhé.</p><button class="go" data-a="rested" id="rested">Con làm xong rồi</button></div>`;
+  };
+  box.innerHTML = `<div class="fb"><h2>${named(p.brk.task)}</h2><p>Còn <b class="left" id="left">${mmss(p.brk.until - Date.now())}</b> nữa mới chơi tiếp được.</p></div>`;
+  paint(); clockT = setInterval(paint, 500); box.scrollIntoView({ block: 'nearest' });
+}
+function spin() {
+  const p = kid(); if (!p || spinning || p.brk) return;
+  spinning = true;
+  const must = due(p), i = Math.floor(Math.random() * WHEEL.length), disc = document.getElementById('disc');
+  const want = -(i * 30 + 15), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  turn += 360 * 5 + ((want - turn) % 360 + 360) % 360;
+  if (must) { p.brk = { task: i, until: Date.now() + REST }; save(); } // chốt ngay, tải lại trang cũng không quay lại được
+  disc.style.transition = calm ? 'none' : 'transform 3.6s cubic-bezier(.12,.7,.1,1)'; disc.style.transform = `rotate(${turn}deg)`;
+  app.querySelectorAll('[data-a=spin]').forEach(b => { b.disabled = true; });
+  setTimeout(() => {
+    spinning = false; if (!disc.isConnected) return;
+    beep(true);
+    if (p.brk) { document.getElementById('spin')?.remove(); return countdown(); }
+    document.getElementById('won').innerHTML = `<div class="fb good"><h2>${named(i)}</h2></div>`;
+    app.querySelectorAll('[data-a=spin]').forEach(b => { b.disabled = false; });
+  }, calm ? 50 : 3700);
+}
+function rested() { const p = kid(); if (!p?.brk || Date.now() < p.brk.until) return; p.brk = null; p.play = 0; save(); home(); }
+// Đếm thời gian nhìn màn hình khi đang chơi; nghỉ từ 10 phút trở lên thì đếm lại từ đầu
+setInterval(() => {
+  const p = kid(); if (!p || document.hidden || !['play', 'world', 'end'].includes(view)) return;
+  const now = Date.now();
+  if (now - (p.seenAt || 0) >= REST) p.play = 0;
+  p.play = (p.play || 0) + 1000; p.seenAt = now;
+  if (p.play % 5000 === 0) save();
+  if (view === 'world' && p.play >= LIMIT) { tick(); save(); wheel(); }
+}, 1000);
+
 // ---- Chuyến phiêu lưu ----
 let Q = null, typed = '', used = [], lock = false, viMode = false, since = 0, timer = 0;
 const run = () => kid()?.cur;
@@ -149,10 +218,11 @@ function frame(inner) {
   const r = run(), G = C.GRADES[r.g];
   return `<div class="play">${topbar('pause', 'Nghỉ')}<div class="split"><aside>${trail(r)}<div class="bag">${icon(G.icon, r.pieces)}<span class="slots" role="img" aria-label="${r.pieces} trên 5 mảnh">${[1, 2, 3, 4, 5].map(n => `<i class="${n <= r.pieces ? 'on' : ''}">★</i>`).join('')}</span><span>${r.pieces}/5 mảnh</span></div></aside><section class="q"><p class="stage">Chặng ${stageOf(r)}: ${STAGE[stageOf(r)]}</p>${inner}</section></div></div>`;
 }
-function begin(s) { const p = kid(); E.startRun(p, p.g, s, today()); save(); reached = null; worldRun = null; since = Date.now(); step(); }
+function begin(s) { const p = kid(); if (due(p)) return wheel(); E.startRun(p, p.g, s, today()); save(); reached = null; worldRun = null; since = Date.now(); step(); }
 function step() {
   clearTimeout(timer); const p = kid(), r = run(); lock = false; viMode = false; typed = ''; used = [];
   if (!r) return home();
+  if (due(p) && r.i < r.steps.length) { save(); return wheel(); }
   lastRender = step;
   const s = r.steps[r.i], G = C.GRADES[r.g];
   if (s?.k !== 'start' && reached !== r.i) {
@@ -255,7 +325,7 @@ function report() {
 }
 
 const act = {
-  who, add, camp, report, home, grades,
+  who, add, camp, report, home, grades, wheel, spin, rested,
   kid: b => { cur = b.dataset.id; rid = cur; home(); },
   face: b => { face = b.dataset.f; app.querySelectorAll('[data-a=face]').forEach(x => x.setAttribute('aria-pressed', x === b)); },
   grade: b => { const g = +b.dataset.g, p = kid(); if (p.g && p.g !== g) return sure(g); p.g = g; save(); home(); },
@@ -273,6 +343,7 @@ app.addEventListener('submit', e => {
   const p = E.newProfile(name, face); st.kids.push(p); cur = rid = p.id; save(); grades();
 });
 addEventListener('keydown', e => {
+  if (view === 'wheel' && e.code === 'Space' && !e.target.closest?.('button')) { e.preventDefault(); return spin(); }
   if (view !== 'play' || e.ctrlKey || e.metaKey) return;
   if (e.key === 'Enter' && lock) { e.preventDefault(); return next(); }
   if (lock || !document.getElementById('enter')) return;
