@@ -20,6 +20,10 @@ Chơi thử (cần đăng nhập Claude và được chia sẻ quyền): https:/
 | `app/world.js`, `app/animals3d.js` | Màn chạy nhảy 3D và nhân vật (tự dựng bằng mã) |
 | `app/sw.js` | Chơi khi mất mạng. Đổi `VERSION` mỗi khi sửa tệp trong `app/` |
 
+## Rà soát chất lượng
+
+Agent `ra-soat` (`.claude/agents/ra-soat.md`) xem lại cách làm và trải nghiệm người dùng, rồi đề xuất tối đa 3 cải tiến mỗi kỳ. Mở kho này bằng Claude Code và nói: "Dùng agent ra-soat, rà soát từ lần trước". Báo cáo để ngoài kho này.
+
 ## Chạy và kiểm tra
 
     npx serve app
