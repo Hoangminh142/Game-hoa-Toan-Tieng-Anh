@@ -156,7 +156,7 @@ function wheel() {
   if (task !== undefined) turn = -(task * 30 + 15);
   show('wheel', `<div class="screen">${topbar(must ? 'who' : 'home', must ? 'Đổi người' : 'Về nhà')}<h1>Vòng xoay may mắn</h1>
   <p>${!must ? 'Quay để chọn một việc vui ngoài màn hình.' : p.brk ? `${esc(p.name)} ơi, đi làm việc này nhé!` : `${esc(p.name)} chơi đủ 10 phút rồi. Giờ ra ngoài 10 phút nhé!`}</p>
-  <div class="wheel"><div class="disc" id="disc" style="transform:rotate(${turn}deg)">${wheelSvg()}</div><i class="pin" aria-hidden="true"></i><button class="hub" id="hub" data-a="spin" aria-label="Quay" ${p.brk ? 'disabled' : ''}><img src="logo.svg" alt=""></button></div>
+  <div class="wheel"><div class="ring"><div class="disc" id="disc" style="transform:rotate(${turn}deg)">${wheelSvg()}</div></div><i class="pin" aria-hidden="true"></i><button class="hub" id="hub" data-a="spin" aria-label="Quay" ${p.brk ? 'disabled' : ''}><img src="logo.svg" alt=""></button></div>
   <div id="won" role="status"></div>${p.brk ? '' : '<button class="go" data-a="spin" id="spin">Quay nào!</button>'}</div>`);
   if (p.brk) countdown();
 }
