@@ -48,6 +48,7 @@ async function wheelRules(page, shot) {
   await page.reload(); await page.locator('[data-a=kid]').nth(2).click();
   assert.equal(await page.evaluate(() => view), 'wheel'); assert.equal(await page.evaluate(() => kid().brk.task), task); assert.ok(!(await page.$('#spin'))); assert.ok(!(await page.$('#rested')));
   assert.ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), 'vòng xoay tràn ngang');
+  assert.equal(await page.evaluate(() => innerWidth), page.viewportSize().width, 'vòng xoay làm trang bị rộng ra');
   await takeBreak(page, shot); assert.equal(await page.evaluate(() => kid().brk), null); assert.equal(await page.evaluate(() => view), 'world', 'nghỉ xong đi tiếp chuyến dở');
   await page.click('[data-a=pause]');
 }
@@ -59,8 +60,9 @@ async function drive(page, shot) {
   const b = await pos(); assert.ok(b.z < a.z - 1, 'phím mũi tên phải chạy được');
   await page.keyboard.press('Space'); await page.clock.runFor(200); assert.ok((await pos()).y > .5, 'phím cách phải nhảy'); await shot('world-jump'); await page.clock.runFor(900);
   const box = await page.locator('#stick').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
-  await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + box.width, cy); await page.clock.runFor(300); await page.mouse.up();
-  assert.ok((await pos()).x > b.x + .5, 'cần điều khiển phải lái được');
+  await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + box.width, cy);
+  assert.ok(await page.evaluate(() => world.input.x > .9), 'cần điều khiển phải lái được'); // không đo vị trí: có thể vướng gốc cây
+  await page.clock.runFor(300); await page.mouse.up(); assert.equal(await page.evaluate(() => world.input.x), 0);
   for (let i = 0; i < 40 && await page.evaluate(() => view === 'world'); i++) {
     const p = await pos();
     await page.keyboard.down('ArrowUp'); if (p.x > .5) await page.keyboard.down('ArrowLeft');
